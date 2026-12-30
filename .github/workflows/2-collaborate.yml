@@ -1,26 +1,41 @@
 name: Step 2
 
 on:
-  # pull_request_target runs without manual approval on Copilot's pull requests.
-  # It runs in the context of main, so never check out the pull request's code here.
-  pull_request_target:
+  push:
     branches:
       - main
-    types:
-      - closed
 
 permissions:
   contents: read
   actions: write
   issues: write
+  pull-requests: read
 
 env:
   STEP_3_FILE: ".github/steps/3-prepare-environment.md"
 
 jobs:
+  check_merge:
+    name: Check for merged pull request
+    runs-on: ubuntu-latest
+    outputs:
+      merged: ${{ steps.check.outputs.merged }}
+    steps:
+      - id: check
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const pulls = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
+              ...context.repo,
+              commit_sha: context.sha,
+              per_page: 100,
+            });
+            core.setOutput('merged', pulls.some(pr => pr.merged_at && pr.base.ref === 'main'));
+
   find_exercise:
     name: Find Exercise Issue
-    if: github.event.pull_request.merged == true
+    needs: [check_merge]
+    if: needs.check_merge.outputs.merged == 'true'
     uses: skills/exercise-toolkit/.github/workflows/find-exercise-issue.yml@v0.9.1
 
   post_next_step_content:
